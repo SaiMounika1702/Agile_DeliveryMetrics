@@ -1,0 +1,5 @@
+{
+  "env": {
+    "PATH": "/Users/sriram/Documents/Adroitent/Projects/AgileDeliveryMetrics/.venv/bin:${PATH}"
+  }
+}
