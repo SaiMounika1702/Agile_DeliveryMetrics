@@ -1,0 +1,31 @@
+{
+  "env": {
+    "PATH": "/Users/sriram/Documents/Adroitent/Projects/AgileDeliveryMetrics/.venv/bin:${PATH}"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT IssueType, COUNT\\(*\\) as cnt, SUM\\(CASE WHEN JiraSprintId IS NULL THEN 1 ELSE 0 END\\) as null_sprint FROM JiraIssues GROUP BY IssueType ORDER BY cnt DESC LIMIT 20;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT jb.JiraBoardId, jb.BoardName, COUNT\\(DISTINCT ji.IssueAssignee\\) as assignees, COUNT\\(ji.JiraIssueId\\) as issues FROM JiraBoards jb LEFT JOIN JiraSprints js ON jb.JiraBoardId=js.JiraBoardId LEFT JOIN JiraIssues ji ON js.JiraSprintId=ji.JiraSprintId WHERE jb.ClientId=2 AND \\(ji.IssueAssignee LIKE '%Lalit%' OR ji.IssueAssignee LIKE '%Ishan%'\\) GROUP BY jb.JiraBoardId, jb.BoardName;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT wku.DisplayName, wku.JiraUsername, wku.IsApprovedAssignee FROM WKUsers wku WHERE DisplayName LIKE '%Lalit%' OR DisplayName LIKE '%Ishan%' OR DisplayName LIKE '%Srilalitha%';\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT CurrentAssignee, COUNT\\(*\\) FROM WKTickets WHERE CurrentAssignee LIKE '%Lalit%' OR CurrentAssignee LIKE '%Ishan%' OR CurrentAssignee LIKE '%Srilalitha%' GROUP BY CurrentAssignee;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT COUNT\\(*\\) as total, SUM\\(CASE WHEN JiraSprintId IS NULL THEN 1 ELSE 0 END\\) as no_sprint FROM JiraIssues WHERE IssueAssignee LIKE '%Lalit%' OR IssueAssignee LIKE '%Ishan%';\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT wkts.BoardName, wkts.SprintName, wkts.JiraSprintId, COUNT\\(*\\) FROM WKTicketSprints wkts JOIN WKTickets wkt ON wkts.WKTicketId=wkt.WKTicketId WHERE wkt.CurrentAssignee IN \\('Lalit Ahuja','Ishan Sharma'\\) GROUP BY wkts.BoardName, wkts.SprintName, wkts.JiraSprintId ORDER BY wkts.BoardName, wkts.SprintName LIMIT 30;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT wkt.IssueKey, wkt.CurrentAssignee, wkt.IssueType, wkts.BoardName, wkts.SprintName FROM WKTickets wkt LEFT JOIN WKTicketSprints wkts ON wkt.WKTicketId=wkts.WKTicketId WHERE wkt.CurrentAssignee IN \\('Lalit Ahuja','Ishan Sharma'\\) LIMIT 20;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT ji.IssueType, COUNT\\(*\\) as cnt FROM JiraIssues ji JOIN JiraSprints js ON ji.JiraSprintId=js.JiraSprintId JOIN JiraBoards jb ON js.JiraBoardId=jb.JiraBoardId WHERE jb.ClientId=2 GROUP BY ji.IssueType ORDER BY cnt DESC;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT jb.ClientId, ji.IssueType, COUNT\\(*\\) as cnt FROM JiraIssues ji JOIN JiraSprints js ON ji.JiraSprintId=js.JiraSprintId JOIN JiraBoards jb ON js.JiraBoardId=jb.JiraBoardId GROUP BY jb.ClientId, ji.IssueType ORDER BY jb.ClientId, cnt DESC;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## aaram_db -e \"SELECT id, name FROM client ORDER BY id;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT jb.JiraBoardId, jb.BoardName, COUNT\\(ji.JiraIssueId\\) as issue_count FROM JiraBoards jb LEFT JOIN JiraSprints js ON jb.JiraBoardId=js.JiraBoardId LEFT JOIN JiraIssues ji ON js.JiraSprintId=ji.JiraSprintId WHERE jb.ClientId=3 GROUP BY jb.JiraBoardId, jb.BoardName ORDER BY issue_count DESC;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SHOW PROCEDURE STATUS WHERE Db='DeliveryMetrics';\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SHOW EVENTS;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT ji.IssueAssignee, ji.IssueType, COUNT\\(*\\) FROM JiraIssues ji JOIN JiraSprints js ON ji.JiraSprintId=js.JiraSprintId JOIN JiraBoards jb ON js.JiraBoardId=jb.JiraBoardId WHERE jb.ClientId=3 GROUP BY ji.IssueAssignee, ji.IssueType ORDER BY COUNT\\(*\\) DESC LIMIT 20;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT IssueType, COUNT\\(*\\) FROM LDITickets GROUP BY IssueType ORDER BY COUNT\\(*\\) DESC;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT ji.IssueType, COUNT\\(*\\) FROM JiraIssues ji JOIN JiraSprints js ON ji.JiraSprintId=js.JiraSprintId JOIN JiraBoards jb ON js.JiraBoardId=jb.JiraBoardId WHERE jb.ClientId=3 AND ji.IssueType IN \\('Sub-task','Subtask'\\) GROUP BY ji.IssueType;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT IssueType, COUNT\\(*\\) FROM LDITickets WHERE IssueType IN \\('Sub-task','Subtask'\\) GROUP BY IssueType;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"DESCRIBE LDITickets; DESCRIBE LDITicketSprints;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT IssueType, COUNT\\(*\\) FROM TPTickets GROUP BY IssueType ORDER BY COUNT\\(*\\) DESC;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"DESCRIBE TPTickets; DESCRIBE TPTicketSprints;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT COUNT\\(*\\) as sub_tasks_with_sprint FROM LDITickets ldit JOIN LDITicketSprints ldits ON ldit.LDITicketId=ldits.LDITicketId WHERE ldit.IssueType='Sub-task' AND ldits.JiraSprintId IS NOT NULL AND ldits.BoardName IS NOT NULL;\")",
+      "Bash(/usr/local/mysql/bin/mysql -uroot -psri420## DeliveryMetrics -e \"SELECT DISTINCT SprintState FROM LDITicketSprints LIMIT 10;\")"
+    ]
+  }
+}
