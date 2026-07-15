@@ -30,6 +30,8 @@ Run:
 import configparser
 import sys
 from pathlib import Path
+import os
+import time
 import mysql.connector
 import pandas as pd
 from dash import Dash, dcc, html, Input, Output, ctx, ALL
@@ -61,6 +63,38 @@ DONE_STATUSES = {
     "Done", "Closed", "Released", "Resolved", "Validated",
     "Accepted", "Approved", "Completed", "DONE",
 }
+
+# ─── Simple in-memory cache for expensive computations (TTL seconds)
+# Keys are based on function name + customer_key + filter args
+_CACHE_TTL = int(os.environ.get("DASH_CACHE_TTL", "30"))
+_SCORES_CACHE: dict = {}
+_SPRINT_CACHE: dict = {}
+
+def _make_key(prefix: str, customer_key: str, sprint_ids, board_ids, assignee, priorities, start_date, end_date):
+    def _norm(v):
+        if v is None:
+            return None
+        if isinstance(v, (list, tuple)):
+            return tuple(v)
+        return v
+    return (prefix, customer_key, _norm(sprint_ids), _norm(board_ids), assignee, _norm(priorities), start_date, end_date)
+
+def _get_cache(cache: dict, key):
+    ent = cache.get(key)
+    if not ent:
+        return None
+    ts, val = ent
+    if time.time() - ts > _CACHE_TTL:
+        try:
+            del cache[key]
+        except KeyError:
+            pass
+        return None
+    return val
+
+def _set_cache(cache: dict, key, val):
+    cache[key] = (time.time(), val)
+    return val
 
 # ─── DB helpers ──────────────────────────────────────────────────────────────
 
@@ -314,13 +348,13 @@ def load_issue_data(client_id: int, customer_key: str,
         params.extend(board_ids)
 
     if assignee:
-        assignee_filter = "AND COALESCE(jwl.Author, ji.IssueAssignee) = %s"
+        assignee_filter = "AND COALESCE(NULLIF(jwl.Author, 'Timesheets by Tempo - Jira Time Tracking'), ji.IssueAssignee) = %s"
         params.append(assignee)
     else:
         approved = _approved_set(customer_key)
         if approved:
             ph_a = ",".join(["%s"] * len(approved))
-            assignee_filter = f"AND COALESCE(jwl.Author, ji.IssueAssignee) IN ({ph_a})"
+            assignee_filter = f"AND COALESCE(NULLIF(jwl.Author, 'Timesheets by Tempo - Jira Time Tracking'), ji.IssueAssignee) IN ({ph_a})"
             params.extend(sorted(approved))
 
     if priorities:
@@ -378,7 +412,7 @@ def load_issue_data(client_id: int, customer_key: str,
             CAST(REPLACE(LEFT(js.SprintEnd,19),'T',' ') AS DATETIME)   AS SprintEnd,
             js.SprintState,
             jb.BoardName,
-            COALESCE(jwl.Author, ji.IssueAssignee)                     AS IssueAssignee,
+            COALESCE(NULLIF(jwl.Author, 'Timesheets by Tempo - Jira Time Tracking'), ji.IssueAssignee)                     AS IssueAssignee,
             COALESCE(SUM(jwl.TimeSpentSeconds), 0) / 3600.0            AS HoursLogged
         FROM JiraIssues ji
         JOIN JiraSprints js ON ji.JiraSprintId = js.JiraSprintId
@@ -415,7 +449,7 @@ def load_issue_data(client_id: int, customer_key: str,
             ji.IssueStoryPoints, ji.IssuePriority,
             js.JiraSprintId, js.SprintName, js.SprintStart, js.SprintEnd,
             js.SprintState, jb.BoardName,
-            COALESCE(jwl.Author, ji.IssueAssignee)
+            COALESCE(NULLIF(jwl.Author, 'Timesheets by Tempo - Jira Time Tracking'), ji.IssueAssignee)
         ORDER BY SprintStart DESC, IssueAssignee
     """
     df = query_df(sql, params)
@@ -440,6 +474,12 @@ def compute_sprint_actuals(client_id: int, customer_key: str,
                             assignee=None, priorities=None,
                             start_date=None, end_date=None) -> dict:
     """Derive computable Sprint sub-metrics from issue data."""
+    # Check cache first
+    key = _make_key("sprint", customer_key, sprint_ids, board_ids, assignee, priorities, start_date, end_date)
+    cached = _get_cache(_SPRINT_CACHE, key)
+    if cached is not None:
+        return cached
+
     df = load_issue_data(client_id, customer_key,
                          sprint_ids, board_ids, assignee, priorities,
                          start_date, end_date)
@@ -474,14 +514,14 @@ def compute_sprint_actuals(client_id: int, customer_key: str,
                     SUM(CASE WHEN sprint_count > 1 THEN 1 ELSE 0 END) AS Moved
                 FROM (
                     SELECT ji.IssueKey,
-                           COALESCE(jwl.Author, ji.IssueAssignee) AS Assignee,
+                           COALESCE(NULLIF(jwl.Author, 'Timesheets by Tempo - Jira Time Tracking'), ji.IssueAssignee) AS Assignee,
                            COUNT(DISTINCT ji.JiraSprintId) AS sprint_count
                     FROM JiraIssues ji
                     JOIN JiraSprints js ON ji.JiraSprintId=js.JiraSprintId
                     JOIN JiraBoards  jb ON js.JiraBoardId=jb.JiraBoardId
                     LEFT JOIN JiraIssueWorkLog jwl ON ji.JiraIssueId=jwl.JiraIssueId
                     WHERE jb.ClientId=%s
-                    GROUP BY ji.IssueKey, COALESCE(jwl.Author, ji.IssueAssignee)
+                    GROUP BY ji.IssueKey, COALESCE(NULLIF(jwl.Author, 'Timesheets by Tempo - Jira Time Tracking'), ji.IssueAssignee)
                 ) sub
                 {having}""",
             params_slip)
@@ -492,36 +532,50 @@ def compute_sprint_actuals(client_id: int, customer_key: str,
     except Exception:
         pass
 
-    # Process metrics computable from Jira
-    sp_est_cov = 0.0
+    # Process metrics computable from Jira — derived from the same filtered
+    # issue set as the Sprint metrics above, so Process reflects whatever
+    # sprint/board/assignee/date filters the user has applied.
+    sp_est_cov = eff_log_rate = unest_backlog = None
     try:
-        all_df = query_df(
-            """SELECT ji.JiraIssueId, ji.IssueType, ji.IssueStoryPoints,
-                      CASE WHEN ji.IssueStatus IN ('Done','Closed','Released','Resolved',
-                           'Validated','Accepted','Approved','Completed','DONE') THEN 1 ELSE 0 END AS IsDone,
-                      CASE WHEN ji.IssueStoryPoints > 0 THEN 1 ELSE 0 END AS HasSP
-               FROM JiraIssues ji
-               JOIN JiraSprints js ON ji.JiraSprintId=js.JiraSprintId
-               JOIN JiraBoards  jb ON js.JiraBoardId=jb.JiraBoardId
-               WHERE jb.ClientId=%s""",
-            (client_id,))
-        if not all_df.empty:
-            sp_est_cov = round(all_df["HasSP"].mean() * 100, 1)
+        stories = df[df["IssueType"] == "Story"]
+        if not stories.empty:
+            sp_est_cov = round((stories["StoryPoints"] > 0).mean() * 100, 1)
+
+        closed = df[df["IsCompleted"]]
+        if not closed.empty:
+            eff_log_rate = round((closed["HoursLogged"] > 0).mean() * 100, 1)
+
+        backlog = df[~df["IsCompleted"]]
+        if not backlog.empty:
+            unest_backlog = round((backlog["StoryPoints"] <= 0).mean() * 100, 1)
     except Exception:
         pass
 
-    return {
+    val = {
         "velocity_variance":    vv,
         "planned_vs_completed": pvc,
         "milestone_slippage":   slip,
         # process metrics
         "sp_estimation_coverage": sp_est_cov,
+        "effort_logging_rate":    eff_log_rate,
+        "unestimated_backlog":    unest_backlog,
     }
+    _set_cache(_SPRINT_CACHE, key, val)
+    return val
 
 
-def compute_process_actuals(_sprint_actuals: dict) -> dict:
-    """All Process metrics require AARAM / external data — return N/A for now."""
-    return {}
+def compute_process_actuals(sprint_actuals: dict) -> dict:
+    """
+    Process metrics computable from Jira: sp_estimation_coverage,
+    effort_logging_rate, unestimated_backlog — already derived inside
+    compute_sprint_actuals() from the same filtered issue set.
+    timesheet_submission / leave_logging still require AARAM data → N/A.
+    """
+    return {
+        "sp_estimation_coverage": sprint_actuals.get("sp_estimation_coverage"),
+        "effort_logging_rate":    sprint_actuals.get("effort_logging_rate"),
+        "unestimated_backlog":    sprint_actuals.get("unestimated_backlog"),
+    }
 
 
 # ─── Full customer scoring ────────────────────────────────────────────────────
@@ -533,6 +587,12 @@ def compute_customer_scores(customer_key: str,
     c = CUSTOMER_MAP.get(customer_key)
     if not c or not c["client_id"]:
         return None
+
+    # Check cache first (scores are slightly higher-level and may be reused)
+    key = _make_key("scores", customer_key, sprint_ids, board_ids, assignee, priorities, start_date, end_date)
+    cached = _get_cache(_SCORES_CACHE, key)
+    if cached is not None:
+        return cached
 
     conn = get_conn()
 
@@ -563,7 +623,9 @@ def compute_customer_scores(customer_key: str,
         "billability": bill_actuals,
         "growth":      {},
     }
-    return score_customer(category_actuals)
+    result = score_customer(category_actuals)
+    _set_cache(_SCORES_CACHE, key, result)
+    return result
 
 
 # ─── UI helpers ──────────────────────────────────────────────────────────────
