@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(/usr/local/mysql/bin/mysql -u root -psri420## -e \"SHOW DATABASES;\")",
+      "Bash(/usr/local/mysql/bin/mysql -u root -psri420## L_db -e \"SHOW TABLES;\")"
+    ]
+  }
+}

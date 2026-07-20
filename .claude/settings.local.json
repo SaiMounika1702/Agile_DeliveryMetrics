@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python -c \"import mysql.connector; print\\('ok'\\)\")",
+      "Bash(python -c \"import mysql.connector; print\\('ok'\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(python scripts/refresh_sow_data.py)"
+    ]
+  }
+}
